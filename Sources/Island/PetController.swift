@@ -401,8 +401,10 @@ final class PetBubbleStack: NSView {
                 view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             }
         }
+        // No setFrameSize here: resizing the panel's content view directly
+        // pins the panel to that height, so it never shrinks when a bubble
+        // goes away. `PetController.placeBubbles` sizes the panel instead.
         layoutSubtreeIfNeeded()
-        setFrameSize(fittingSize)
     }
 
     @objc private func moreTapped() { onMore?() }
