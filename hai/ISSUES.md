@@ -4,6 +4,7 @@
 
 | type | name | title | status | created_ts | updated_ts |
 |---|---|---|---|---|---|
+| bug | [claude-shared-session-host](./issue/2026-11-30-11-21-07-claude-shared-session-host.md) | 同一 Claude 会话被终端与 remote-control 同时占用时，点击跳到无窗口的进程 | in-progress | 2026-11-30T11:21:07-08:00 | 2026-11-30T11:21:16-08:00 |
 | feat | [antigravity-agent](./issue/2026-11-29-17-47-50-antigravity-agent.md) | 接入 Antigravity：完成的对话进未读，点击打开该对话 | solved | 2026-11-29T17:47:50-08:00 | 2026-11-29T17:53:08-08:00 |
 | feat | [accessibility-hint](./issue/2026-11-13-15-36-34-accessibility-hint.md) | Menu hint when island lacks Accessibility for DeepSeek | solved | 2026-11-13T15:36:34-08:00 | 2026-11-13T15:38:40-08:00 |
 | feat | [deepseek-focus-session](./issue/2026-11-13-14-54-14-deepseek-focus-session.md) | Clicking a DeepSeek task opens that session, not just the app | solved | 2026-11-13T14:54:14-08:00 | 2026-11-13T14:57:59-08:00 |
