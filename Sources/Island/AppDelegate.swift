@@ -263,9 +263,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem?.setAccessibilityHint(
             AccessibilityHint.menuTitle(
                 trusted,
-                scenarios.isEnabled(AgentScenario.deepseekApp.id),
-                NSWorkspace.shared.urlForApplication(
-                    withBundleIdentifier: DeepSeekActivitySource.bundleID) != nil))
+                [
+                    (AgentScenario.deepseekApp, DeepSeekActivitySource.bundleID),
+                    (AgentScenario.antigravityApp, AntigravityActivitySource.bundleID),
+                ].map { scenario, bundleID in
+                    AccessibilityHint.App(
+                        name: scenario.agent.displayName,
+                        watched: scenarios.isEnabled(scenario.id),
+                        installed: NSWorkspace.shared.urlForApplication(
+                            withBundleIdentifier: bundleID) != nil)
+                }))
     }
 
     // MARK: - Row hotkeys

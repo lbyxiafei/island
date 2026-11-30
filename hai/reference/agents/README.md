@@ -130,6 +130,26 @@ order by completed_at desc limit 100;
 - **按 session 打开（2026-11-13，issue `deepseek-focus-session`）**：侧栏经 AX 可读可按——Electron 要先 `AXManualAccessibility = true` 才建树；每个 session 是一个 `AXRow`（动作 `AXPress`），子节点 `AXStaticText` 的值就是 `title.val`（运行中的行文本前面会多 `Running`，但子 StaticText 仍是纯标题）；工作区也是 `AXRow`，默认工作区显示为 `Default workspace`，其他用 `workspace.json` 的 `title`。island 点击 = `dsh://open` → 按标题找行按下 → 找不到就先按所在工作区的行再找。实测同工作区、跨 doc-triage / Default workspace 都能切到。没处理：列表折叠在 "Show more" 后面的旧 session、无标题 session（标题回退到首条 prompt，对不上行）
 - 回到任务（原始限制）：app 只注册了 `dsh://open`（`open-url` 里只认 `dsh://open` / `dsh://open/`，作用是把主窗口提到前面），**没有按 session 打开的链接**。点击走 `openURL("dsh://open")`，失败则按 bundle id 激活
 
+## 4c. Antigravity（桌面版）
+
+`/Applications/Antigravity.app`（Google，Electron，bundle id `com.google.antigravity`，2026-11-29 实测 language server 2.36.0），数据在 `~/.gemini/antigravity/`（issue `antigravity-agent`）。
+
+| 项 | 值 |
+|---|---|
+| 完成信号 | `conversation_summaries.db` 表 `conversation_summaries`，一行一个对话：`status` 运行中 `CASCADE_RUN_STATUS_RUNNING`，结束 `CASCADE_RUN_STATUS_IDLE`；另需 `not_fully_idle = 0`、`killed = 0`、`step_count > 0` |
+| 身份 | `conversation_id`（UUID；`conversations/<id>.db` 是正文，island 不读） |
+| 标题 | `title`（缺省时退到工作区目录名） |
+| 目录 | `workspace_uris`：JSON 数组，取第一个 `file://` |
+| 完成时间 | `last_modified_time`，文本 `2026-11-30 01:21:14.416645+00:00`（UTC），SQL 里用 `julianday` 转秒。实测在 app 里切换/查看对话**不改**它，只有 run 结束才改 |
+| 子对话 | `parent_conversation_id` 非空或 `nesting_depth > 0`，跳过 |
+| 关闭 | 删除对话即删行，`liveSessionIDs` = 表里所有 id |
+| 宿主 | 桌面 app；`daemon/hub_<port>.json` 记录 language server 的 pid / 端口 |
+
+- **深链**：`antigravity://` 只认 `open`（可带 `prompt` / `project`，回首页或新建草稿）、`teleport/ai_studio`、插件市场（前端 `main.js` 的 deep-link handler）。**没有打开单个对话的链接**；`open?conversationId=` 会把窗口带回首页
+- **按对话打开**：侧栏经 AX 可读可按（同样要先 `AXManualAccessibility = true`）；每个对话一行，行内 `AXLink` 的 `AXURL` 是 `https://127.0.0.1:<port>/c/<conversation_id>`，对它 `AXPress` 即切到该对话。island 点击 = 激活 app → 按 URL 找到该链接按下（等 3 秒）→ 找不到就停在 app 前台。辅助功能授权与 DeepSeek 共用一次询问
+- **当前对话**：窗口标题就是当前对话标题，超过约 25 字符截断加 `...`（`AGENTS Handof Reading and...`），按前缀比对判断“用户是否正看着”
+- 局限：折叠的 project 下的对话是否仍在 AX 树里未验证；同一前缀的两个对话在“是否在看”上会互相误判（偏向少通知）
+
 ## 5. 回到任务的可行手段（按可靠性排序）
 
 1. **tmux**（本机最常见）：`claude → zsh → tmux`。由 pid 沿父进程链命中 `tmux list-panes -a` 的 `pane_pid` 得到 `session:window.pane`，`select-window` + `select-pane` 之后**必须 `switch-client -c <client_tty> -t <pane>`**——只 select 不会让 client 离开它当前显示的 session（2026-09-25 实测 client 挂在 `job`，目标在 `island`，点完屏幕不变）。client 优先选已经在目标 session 上的，否则选 `client_activity` 最新的。之后把 **tmux client** 当作下面第 2 条的"叶子进程"，继续定位显示它的终端 tab。

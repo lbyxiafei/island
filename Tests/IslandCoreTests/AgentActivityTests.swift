@@ -7,6 +7,7 @@ final class AgentTaskTests: XCTestCase {
         XCTAssertEqual(AgentKind.claudeCode.displayName, "Claude Code")
         XCTAssertEqual(AgentKind.pi.displayName, "pi")
         XCTAssertEqual(AgentKind.codex.displayName, "Codex")
+        XCTAssertEqual(AgentKind.antigravity.displayName, "Antigravity")
     }
 
     func testIDCombinesAgentSessionAndCompletionTime() {

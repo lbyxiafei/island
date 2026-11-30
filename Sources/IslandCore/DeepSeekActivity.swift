@@ -125,18 +125,32 @@ public enum DeepSeekSidebar {
     }
 }
 
-/// The menu item that says why DeepSeek sessions neither open exactly nor
-/// clear when the user reads them: island cannot read or press DeepSeek's
-/// window without the Accessibility grant.
+/// The menu item that says why DeepSeek and Antigravity sessions neither open
+/// exactly nor clear when the user reads them: island cannot read or press
+/// their windows without the Accessibility grant.
 public enum AccessibilityHint {
     public static let settingsURL =
         "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
 
-    /// Nil unless the grant is missing while DeepSeek is installed and watched.
-    public static func menuTitle(
-        _ trusted: Bool, _ watchesDeepSeek: Bool, _ deepSeekInstalled: Bool
-    ) -> String? {
-        trusted || !watchesDeepSeek || !deepSeekInstalled
-            ? nil : "Allow Accessibility to open DeepSeek sessions…"
+    /// An app island drives through Accessibility.
+    public struct App: Equatable, Sendable {
+        public let name: String
+        public let watched: Bool
+        public let installed: Bool
+
+        public init(name: String, watched: Bool, installed: Bool) {
+            self.name = name
+            self.watched = watched
+            self.installed = installed
+        }
+    }
+
+    /// Nil unless the grant is missing while one of `apps` is installed and
+    /// watched.
+    public static func menuTitle(_ trusted: Bool, _ apps: [App]) -> String? {
+        let names = apps.filter { $0.watched && $0.installed }.map(\.name)
+        return trusted || names.isEmpty
+            ? nil
+            : "Allow Accessibility to open \(names.joined(separator: " and ")) sessions…"
     }
 }

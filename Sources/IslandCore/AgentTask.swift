@@ -8,6 +8,7 @@ public enum AgentKind: String, Sendable, CaseIterable {
     case pi
     case codex
     case deepseek
+    case antigravity
 }
 
 /// Where a task runs, so island can decide how to bring it back to the front.

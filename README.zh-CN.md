@@ -12,7 +12,7 @@
 
 ## 现在能做什么
 
-- **检测本机已完成的 agent run**：支持 Claude Code（terminal）、Claude 桌面版（聊天）、pi（terminal）、Codex（CLI + 桌面）；完成信号、任务身份、标题、宿主进程的调研见 `hai/reference/agents/README.md`
+- **检测本机已完成的 agent run**：支持 Claude Code（terminal）、Claude 桌面版（聊天）、pi（terminal）、Codex（CLI + 桌面）、DeepSeek Harness 与 Antigravity（桌面；点击经辅助功能在侧栏选中该对话）；完成信号、任务身份、标题、宿主进程的调研见 `hai/reference/agents/README.md`
 - 任务完成时自动弹出悬浮窗，里面是任务列表（未读优先，未读左侧有红点）；hover 会暂停自动隐藏
 - 任务标题优先用 agent 自己的 title，没有就显示**最后一条消息**，再没有才回退到目录名
 - 点击任务后**悬浮窗随即收起**，并直接跳到那个任务所在的 tab：tmux 切到对应 session/window/pane，cmux / Ghostty / Terminal / iTerm2 切到对应 tab，VS Code 切到对应终端 tab（island 启动时自动安装配套扩展，无需配置），桌面 app 打开对应对话；无法定位时把 resume 命令（如 `claude --resume <id>`）贴到剪贴板。首次跳到某个终端 app 时 macOS 会询问一次是否允许 island 控制它。点过后红点消失但条目保留

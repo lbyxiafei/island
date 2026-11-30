@@ -39,6 +39,26 @@ final class TaskVisibilityTests: XCTestCase {
         XCTAssertEqual(plan(task, frontmost: finder), .hidden)
     }
 
+    func testAnAntigravityTaskIsInViewOnlyWhenItsWindowShowsIt() {
+        let task = makeTask(host: .desktop(bundleID: "com.google.antigravity"))
+        let agy = RunningApp(pid: 12, bundleID: "com.google.antigravity")
+
+        XCTAssertEqual(plan(task, frontmost: agy), .checkWindow(host: agy, title: task.title))
+        XCTAssertEqual(plan(task, frontmost: finder), .hidden)
+    }
+
+    /// Each app titles its window its own way.
+    func testAWindowTitleIsComparedTheWayItsAppWritesIt() {
+        XCTAssertTrue(
+            TaskWindow.shows(
+                "AGENTS Handof Reading and...", "AGENTS Handof Reading and Tasks",
+                bundleID: "com.google.antigravity"))
+        XCTAssertTrue(
+            TaskWindow.shows(
+                "审查建议 — DeepSeek Harness", "审查建议", bundleID: "com.deepseek.dsh"))
+        XCTAssertFalse(TaskWindow.shows("x", "x", bundleID: "com.openai.codex"))
+    }
+
     func testATaskWithNoKnownHostIsNeverAssumedInView() {
         XCTAssertEqual(plan(makeTask(host: .unknown), frontmost: ghostty), .hidden)
     }

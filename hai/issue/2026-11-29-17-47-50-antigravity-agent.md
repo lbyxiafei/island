@@ -2,9 +2,9 @@
 type: feat
 name: antigravity-agent
 title: "接入 Antigravity：完成的对话进未读，点击打开该对话"
-status: in-progress
+status: solved
 created_ts: 2026-11-29T17:47:50-08:00
-updated_ts: 2026-11-29T17:48:03-08:00
+updated_ts: 2026-11-29T17:53:08-08:00
 ---
 
 > 总纲：[ISSUES.md](../ISSUES.md)
@@ -41,3 +41,7 @@ updated_ts: 2026-11-29T17:48:03-08:00
 ## 2026-11-29T17:48:03-08:00: new -> in-progress
 
 Scope-check: PLAN § Scope（监视本机 AI AGENT、回到任务）；用户在会话中确认方案。
+
+## 2026-11-29T17:53:08-08:00: in-progress -> solved
+
+新增 AgentKind.antigravity + AntigravityActivitySource（经 sqlite3 读 ~/.gemini/antigravity/conversation_summaries.db，IDLE 且非子对话/非 killed/非 not_fully_idle 的行算一次完成的 run）。点击 = 激活 app + AX 按侧栏里 URL 为 /c/<id> 的链接（与 DeepSeek 共用一次辅助功能询问）；可见性按窗口标题前缀判断（TaskWindow）；菜单辅助功能提示覆盖 Antigravity。真机：--scan-agents 列出本机 3 个对话（标题/目录/完成时间正确）；--open-task 在两个对话间来回切换成功，窗口标题随之变化。未覆盖：折叠 project 下的对话、运行中被用户停止的一轮的 status、窗口标题前缀相同的两个对话。make verify 全过、覆盖率 100%。

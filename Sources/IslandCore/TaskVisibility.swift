@@ -30,9 +30,10 @@ public enum TaskVisibility {
         switch task.host {
         case .desktop(let bundleID):
             guard frontmost.bundleID == bundleID else { return .hidden }
-            // DeepSeek titles its window after the open session; other desktop
-            // apps expose no conversation to compare, so the app it is.
-            return bundleID == DeepSeekActivitySource.bundleID
+            // DeepSeek and Antigravity title their window after the open
+            // session; other desktop apps expose no conversation to compare,
+            // so the app it is.
+            return TaskWindow.bundleIDs.contains(bundleID)
                 ? .checkWindow(host: frontmost, title: task.title) : .visible
         case .unknown:
             return .hidden
@@ -57,6 +58,26 @@ public enum TaskVisibility {
             return .checkTab(
                 host: frontmost, leaf: TerminalLeaf(pid: pid, tty: nil), chain: chain,
                 cwd: task.cwd)
+        }
+    }
+}
+
+/// Apps that hold many sessions in one window titled after the open one.
+public enum TaskWindow {
+    static let bundleIDs: Set<String> = [
+        DeepSeekActivitySource.bundleID, AntigravityActivitySource.bundleID,
+    ]
+
+    /// Whether `bundleID`'s focused window, titled `windowTitle`, shows the
+    /// session island lists as `title`.
+    public static func shows(_ windowTitle: String?, _ title: String, bundleID: String) -> Bool {
+        switch bundleID {
+        case DeepSeekActivitySource.bundleID:
+            return DeepSeekActivitySource.windowShows(windowTitle, title)
+        case AntigravityActivitySource.bundleID:
+            return AntigravityActivitySource.windowShows(windowTitle, title)
+        default:
+            return false
         }
     }
 }

@@ -52,7 +52,9 @@ extension AgentReopenExecutor {
                     seen.insert(task.id)
                 }
             case .checkWindow(let host, let title):
-                if DeepSeekActivitySource.windowShows(Self.focusedWindowTitle(of: host), title) {
+                if let bundleID = host.bundleID,
+                    TaskWindow.shows(Self.focusedWindowTitle(of: host), title, bundleID: bundleID)
+                {
                     seen.insert(task.id)
                 }
             }

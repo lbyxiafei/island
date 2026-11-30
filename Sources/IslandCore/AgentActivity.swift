@@ -39,6 +39,7 @@ public struct AgentActivityScanner: Sendable {
             PiActivitySource.standard(home: home),
             CodexActivitySource.standard(home: home, sqlite: sqlite),
             DeepSeekActivitySource.standard(home: home),
+            AntigravityActivitySource.standard(home: home, runner: sqlite),
         ])
     }
 

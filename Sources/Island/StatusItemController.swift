@@ -30,7 +30,7 @@ final class StatusItemController {
 
     /// Set when a terminal refused automation; the item opens the settings pane.
     private var automationHint: String?
-    /// Set while island lacks the Accessibility grant DeepSeek needs.
+    /// Set while island lacks the Accessibility grant DeepSeek and Antigravity need.
     private var accessibilityHint: String?
 
     /// A newer release; the item opens Settings → Updates.
@@ -199,7 +199,7 @@ final class StatusItemController {
             item.image = NSImage(
                 systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
             item.toolTip =
-                "Without it island can only bring DeepSeek forward, and a session you open there yourself stays unread. Turn Island on in Privacy & Security → Accessibility."
+                "Without it island can only bring the app forward, and a session you open there yourself stays unread. Turn Island on in Privacy & Security → Accessibility."
             menu.addItem(item)
             menu.addItem(.separator())
         }

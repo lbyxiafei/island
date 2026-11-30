@@ -67,6 +67,11 @@ extension AgentScenario {
         id: "deepseek.app", agent: .deepseek, title: "Desktop app",
         detection: "Sessions in the DeepSeek Harness app (its local session cache)",
         jumpBack: "Brings DeepSeek Harness forward (it has no per-session link)")
+
+    public static let antigravityApp = AgentScenario(
+        id: "antigravity.app", agent: .antigravity, title: "Desktop app",
+        detection: "Conversations in the Antigravity app (its conversation summaries)",
+        jumpBack: "Opens the conversation in Antigravity's sidebar (needs Accessibility)")
 }
 
 /// Everything that differs from one agent to the next, in one declarative
@@ -122,6 +127,11 @@ extension AgentKind {
                 agent: self, displayName: "DeepSeek", processNames: ["DeepSeek Harness"],
                 appBundleIDs: [DeepSeekActivitySource.bundleID], symbolName: "fish",
                 scenarios: [.deepseekApp])
+        case .antigravity:
+            return AgentProfile(
+                agent: self, displayName: "Antigravity", processNames: ["Antigravity"],
+                appBundleIDs: [AntigravityActivitySource.bundleID], symbolName: "atom",
+                scenarios: [.antigravityApp])
         }
     }
 

@@ -9,6 +9,7 @@ import IslandCore
 ///
 /// Runs on the reopen queue: it waits for the sidebar to render.
 extension AgentReopenExecutor {
+    /// Kept under its first name: the prompt is shown once for every app.
     static let askedAccessibilityKey = "IslandAskedAccessibilityForDeepSeek"
 
     func openDeepSeekSession(sessionID: String, title: String) {
@@ -18,7 +19,7 @@ extension AgentReopenExecutor {
         } else {
             activate(bundleID: bundleID)
         }
-        guard mayUseAccessibility(),
+        guard mayUseAccessibility(for: "DeepSeek"),
             let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
                 .first
         else { return }
@@ -40,7 +41,7 @@ extension AgentReopenExecutor {
 
     /// True when island may read and press other apps' controls. The first
     /// time it may not, macOS is asked to show its Accessibility prompt.
-    private func mayUseAccessibility() -> Bool {
+    func mayUseAccessibility(for app: String) -> Bool {
         if AXIsProcessTrusted() { return true }
         let defaults = UserDefaults.standard
         if !defaults.bool(forKey: Self.askedAccessibilityKey) {
@@ -48,9 +49,9 @@ extension AgentReopenExecutor {
             // The value of `kAXTrustedCheckOptionPrompt`, which Swift 6 will not
             // read as a global.
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-            log("DeepSeek: asked for Accessibility, needed to open a session")
+            log("\(app): asked for Accessibility, needed to open a session")
         } else {
-            log("DeepSeek: no Accessibility grant; left the app in front")
+            log("\(app): no Accessibility grant; left the app in front")
         }
         return false
     }
@@ -58,7 +59,7 @@ extension AgentReopenExecutor {
 
 /// An Electron app's accessibility tree, searched for sidebar rows. Electron
 /// builds the tree only once something asks for it (`AXManualAccessibility`).
-private struct AXSidebar {
+struct AXSidebar {
     let app: AXUIElement
 
     init(pid: pid_t) {
@@ -77,6 +78,40 @@ private struct AXSidebar {
             Thread.sleep(forTimeInterval: 0.15)
         } while Date() < deadline
         return false
+    }
+
+    /// Presses the first link whose URL satisfies `matches`, polling up to
+    /// `waiting` seconds for it to appear.
+    func pressLink(waiting: TimeInterval, where matches: (String?) -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(waiting)
+        repeat {
+            if let link = link(in: app, depth: 0, matches: matches) {
+                return AXUIElementPerformAction(link, kAXPressAction as CFString) == .success
+            }
+            Thread.sleep(forTimeInterval: 0.15)
+        } while Date() < deadline
+        return false
+    }
+
+    private func link(in element: AXUIElement, depth: Int, matches: (String?) -> Bool)
+        -> AXUIElement?
+    {
+        guard depth < 60 else { return nil }
+        if Self.string(element, kAXRoleAttribute) == "AXLink",
+            matches(Self.url(element))
+        {
+            return element
+        }
+        for child in Self.children(of: element) {
+            if let found = link(in: child, depth: depth + 1, matches: matches) { return found }
+        }
+        return nil
+    }
+
+    private static func url(_ element: AXUIElement) -> String? {
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXURLAttribute as CFString, &value)
+        return (value as? URL)?.absoluteString ?? value as? String
     }
 
     private func row(in element: AXUIElement, depth: Int, matches: (String) -> Bool)

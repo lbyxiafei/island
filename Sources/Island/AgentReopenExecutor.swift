@@ -66,6 +66,8 @@ final class AgentReopenExecutor: Sendable {
             }
         case .openDeepSeekSession(let sessionID, let title):
             openDeepSeekSession(sessionID: sessionID, title: title)
+        case .openAntigravityConversation(let conversationID):
+            openAntigravityConversation(conversationID: conversationID)
         case .copyToClipboard(let command):
             copy(command)
         case .nothing:

@@ -119,6 +119,9 @@ public enum AgentReopenAction: Equatable, Sendable {
     /// DeepSeek: bring the app forward (`dsh://open`), then pick the session
     /// in its sidebar (`DeepSeekSidebar`), switching workspace if needed.
     case openDeepSeekSession(sessionID: String, title: String)
+    /// Antigravity: bring the app forward, then press the conversation's
+    /// link in its sidebar (`AntigravitySidebar`).
+    case openAntigravityConversation(conversationID: String)
     case copyToClipboard(String)
     case nothing
 }
@@ -192,6 +195,9 @@ public enum AgentReopen {
         case .desktop(let bundleID):
             if bundleID == DeepSeekActivitySource.bundleID {
                 return .openDeepSeekSession(sessionID: task.sessionID, title: task.title)
+            }
+            if bundleID == AntigravityActivitySource.bundleID {
+                return .openAntigravityConversation(conversationID: task.sessionID)
             }
             if let link = task.deepLink, !link.isEmpty {
                 return .openURL(link, fallbackBundleID: bundleID)
