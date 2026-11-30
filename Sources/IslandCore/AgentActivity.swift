@@ -87,16 +87,41 @@ public struct ClaudeCodeActivitySource: AgentActivitySource {
     }
 
     public func completedTasks() -> [AgentTask] {
+        Self.newestPerSession(states()).compactMap { sessionID, state in
+            guard let file = Self.sessionFile(sessionID: sessionID, in: projectsDirectory)
+            else { return nil }
+            return Self.task(from: state, transcript: transcripts.transcript(at: file))
+        }
+    }
+
+    /// Every session file that decodes and names a session, by that session.
+    private func states() -> [(String, ClaudeSessionState)] {
         AgentFiles.directoryContents(sessionsDirectory)
             .filter { $0.pathExtension == "json" }
             .compactMap { url in
                 guard let data = try? Data(contentsOf: url),
                     let state = try? JSONDecoder().decode(ClaudeSessionState.self, from: data),
-                    let sessionID = state.sessionId, !sessionID.isEmpty,
-                    let file = Self.sessionFile(sessionID: sessionID, in: projectsDirectory)
+                    let sessionID = state.sessionId, !sessionID.isEmpty
                 else { return nil }
-                return Self.task(from: state, transcript: transcripts.transcript(at: file))
+                return (sessionID, state)
             }
+    }
+
+    /// One state per session: the most recently updated. A session resumed
+    /// in a terminal can still be held by a `claude remote-control` child
+    /// with no window (issue claude-shared-session-host); the one the user
+    /// last drove is the one to report and go back to.
+    static func newestPerSession(
+        _ states: [(String, ClaudeSessionState)]
+    ) -> [String: ClaudeSessionState] {
+        var newest: [String: ClaudeSessionState] = [:]
+        for (sessionID, state) in states {
+            if let kept = newest[sessionID], (kept.updatedAt ?? 0) >= (state.updatedAt ?? 0) {
+                continue
+            }
+            newest[sessionID] = state
+        }
+        return newest
     }
 
     /// A session is open while its `<pid>.json` exists and that pid runs; a
@@ -119,17 +144,12 @@ public struct ClaudeCodeActivitySource: AgentActivitySource {
     /// is alive. A resumed session (`claude -c`, or after a reboot) has a new
     /// pid, and a stale file of the old one can linger next to it.
     public func liveHosts(processes: any ProcessInspecting) -> [String: AgentHost] {
-        var hosts: [String: AgentHost] = [:]
-        for url in AgentFiles.directoryContents(sessionsDirectory) where url.pathExtension == "json"
-        {
-            guard let data = try? Data(contentsOf: url),
-                let state = try? JSONDecoder().decode(ClaudeSessionState.self, from: data),
-                let sessionID = state.sessionId, !sessionID.isEmpty,
-                let pid = state.pid, processes.isRunning(pid)
-            else { continue }
-            hosts[sessionID] = .terminal(processID: pid)
+        let running = states().compactMap { sessionID, state in
+            state.pid.flatMap { processes.isRunning($0) ? (sessionID, state) : nil }
         }
-        return hosts
+        return Self.newestPerSession(running).compactMapValues { state in
+            state.pid.map(AgentHost.terminal)
+        }
     }
 
     /// The transcript lives in `<projects>/<cwd-slug>/<sessionId>.jsonl`; the

@@ -462,6 +462,71 @@ final class ClaudeCodeActivitySourceTests: XCTestCase {
         XCTAssertEqual(hosts, ["resumed": .terminal(processID: 12)])
     }
 
+    /// Issue claude-shared-session-host: a session resumed in a terminal can
+    /// still be held by a `claude remote-control` child with no window; the
+    /// process the user last drove (newest `updatedAt`) is where to go back.
+    func testASessionHeldByTwoLiveProcessesIsHostedByTheNewestOne() throws {
+        let home = try makeTempHome()
+        let sessions = home.appendingPathComponent(".claude/sessions")
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        try writeSharedSession(in: sessions)
+
+        let hosts = ClaudeCodeActivitySource.standard(home: home)
+            .liveHosts(processes: StubProcesses(running: [23092, 30531]))
+
+        XCTAssertEqual(hosts, ["shared": .terminal(processID: 23092)])
+    }
+
+    func testASessionHeldByTwoProcessesIsOneTaskFromTheNewest() throws {
+        let home = try makeTempHome()
+        let sessions = home.appendingPathComponent(".claude/sessions")
+        let project = home.appendingPathComponent(".claude/projects/-tmp-x")
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try writeSharedSession(in: sessions)
+        try write(
+            """
+            {"type":"user","message":{"role":"user","content":"go"}}
+            {"type":"system","subtype":"turn_duration","timestamp":"2026-09-25T19:00:00.000Z"}
+            """, to: project.appendingPathComponent("shared.jsonl"))
+
+        let tasks = ClaudeCodeActivitySource.standard(home: home).completedTasks()
+
+        XCTAssertEqual(tasks.map(\.host), [.terminal(processID: 23092)])
+        XCTAssertEqual(tasks.map(\.scenario), [AgentScenario.claudeCodeTerminal.id])
+    }
+
+    /// A file written before `updatedAt` existed counts as oldest, whichever
+    /// side of the newer file it is read on.
+    func testAFileWithoutUpdatedAtLosesToOneWithIt() {
+        typealias State = ClaudeCodeActivitySource.ClaudeSessionState
+        func state(_ pid: Int32, _ updatedAt: Double?) -> (String, State) {
+            (
+                "s",
+                State(
+                    pid: pid, sessionId: "s", cwd: nil, name: nil, status: nil,
+                    updatedAt: updatedAt)
+            )
+        }
+
+        let newest = ClaudeCodeActivitySource.newestPerSession([
+            state(1, nil), state(2, 5), state(3, nil),
+        ])
+
+        XCTAssertEqual(newest["s"]?.pid, 2)
+    }
+
+    /// The stale holder's file sorts last, so reading in directory order
+    /// would let it win.
+    private func writeSharedSession(in sessions: URL) throws {
+        try write(
+            #"{"pid":23092,"sessionId":"shared","cwd":"/tmp/x","entrypoint":"cli","updatedAt":1796066396652}"#,
+            to: sessions.appendingPathComponent("23092.json"))
+        try write(
+            #"{"pid":30531,"sessionId":"shared","cwd":"/tmp/x","entrypoint":"sdk-cli","updatedAt":1795900247628}"#,
+            to: sessions.appendingPathComponent("30531.json"))
+    }
+
     func testNoSessionDirectoryMeansNothingIsOpen() throws {
         let home = try makeTempHome()
 

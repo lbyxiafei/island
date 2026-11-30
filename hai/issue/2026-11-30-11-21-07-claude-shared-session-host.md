@@ -2,9 +2,9 @@
 type: bug
 name: claude-shared-session-host
 title: "同一 Claude 会话被终端与 remote-control 同时占用时，点击跳到无窗口的进程"
-status: in-progress
+status: solved
 created_ts: 2026-11-30T11:21:07-08:00
-updated_ts: 2026-11-30T11:21:16-08:00
+updated_ts: 2026-11-30T11:23:27-08:00
 ---
 
 > 总纲：[ISSUES.md](../ISSUES.md)
@@ -32,3 +32,7 @@ updated_ts: 2026-11-30T11:21:16-08:00
 ## 2026-11-30T11:21:16-08:00: new -> in-progress
 
 Scope-check: PLAN § Scope（回到任务）；用户复现。
+
+## 2026-11-30T11:23:27-08:00: in-progress -> solved
+
+同一 sessionId 有多份 ~/.claude/sessions/<pid>.json 时（终端 claude --resume 与后台 claude remote-control 子进程同时持有），completedTasks 与 liveHosts 改为只取 updatedAt 最新的一份（无 updatedAt 视为最旧）；之前按目录顺序后读者覆盖，宿主落到无窗口的 remote-control 进程。真机：--scan-agents 下 7cb18192 的宿主由 30531 变为 23092（tmux job:1.1），scenario 为 claude-code.terminal。未覆盖：两份文件都在被用户交替驱动时，宿主跟随最近一次更新切换。make verify 全过、覆盖率 100%。
