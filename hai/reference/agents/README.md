@@ -147,8 +147,8 @@ order by completed_at desc limit 100;
 
 - **深链**：`antigravity://` 只认 `open`（可带 `prompt` / `project`，回首页或新建草稿）、`teleport/ai_studio`、插件市场（前端 `main.js` 的 deep-link handler）。**没有打开单个对话的链接**；`open?conversationId=` 会把窗口带回首页
 - **按对话打开**：侧栏经 AX 可读可按（同样要先 `AXManualAccessibility = true`）；每个对话一行，行内 `AXLink` 的 `AXURL` 是 `https://127.0.0.1:<port>/c/<conversation_id>`，对它 `AXPress` 即切到该对话。island 点击 = 激活 app → 按 URL 找到该链接按下（等 3 秒）→ 找不到就停在 app 前台。辅助功能授权与 DeepSeek 共用一次询问
-- **当前对话**：窗口标题就是当前对话标题，超过约 25 字符截断加 `...`（`AGENTS Handof Reading and...`），按前缀比对判断“用户是否正看着”
-- 局限：折叠的 project 下的对话是否仍在 AX 树里未验证；同一前缀的两个对话在“是否在看”上会互相误判（偏向少通知）
+- **当前对话**：优先读聚焦窗口内 Hub `AXWebArea` 的 `AXURL`（`https://127.0.0.1:<port>/c/<conversation_id>`，浅层遍历不进入页面 DOM，约 2 ms）与 `sessionID` 精确比对；拿不到 Hub URL 时回落到窗口标题（前端实际为 `<标题> - <项目> - Antigravity` 或 `<标题> - Antigravity`，再按 25 字符截断加 `...`，远程窗口带 ` (SSH: …)` / ` (WSL: …)`）
+- 局限：折叠的 project 下的对话是否仍在 AX 树里未验证；无辅助功能权限时按“不在眼前”处理，照常通知
 
 ## 5. 回到任务的可行手段（按可靠性排序）
 

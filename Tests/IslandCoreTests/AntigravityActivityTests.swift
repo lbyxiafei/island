@@ -170,6 +170,73 @@ final class AntigravityActivityTests: XCTestCase {
             AntigravityActivitySource.windowShows(String(repeating: "x", count: 25) + "...", listed)
         )
     }
+
+    /// Antigravity formats `document.title` as `<title> - <project> - Antigravity`
+    /// (or `<title> - Antigravity`), then cuts at 25 characters with "..." and
+    /// may append an SSH/WSL badge. Titles shorter than 25 characters keep part
+    /// or all of that suffix in the window title.
+    func testAWindowTitleWithProjectAndAppSuffixStillMatchesShortTitles() {
+        let shows = AntigravityActivitySource.windowShows
+        XCTAssertTrue(shows("脆弱正则 -> 智能化 - buddy-q - A...", "脆弱正则 -> 智能化"))
+        XCTAssertTrue(shows("Trase 面试信息同步与 Notion 总结 -...", "Trase 面试信息同步与 Notion 总结"))
+        XCTAssertTrue(shows("Fix bug - Antigravity", "Fix bug"))
+        XCTAssertTrue(shows("Hi - app - Antigravity", "Hi"))
+        XCTAssertTrue(shows("脆弱正则 -> 智能化 - buddy-q - A... (SSH: devbox)", "脆弱正则 -> 智能化"))
+        XCTAssertTrue(shows("Fix bug - Antigravity (WSL: Ubuntu)", "Fix bug"))
+        XCTAssertTrue(shows("Fix bug (v2)", "Fix bug (v2)"))
+        XCTAssertFalse(shows("Foo - Bar", "Foo"))
+        XCTAssertFalse(shows("Other - buddy-q - Antigra...", "脆弱正则 -> 智能化"))
+    }
+
+    /// The Hub web area exposes `https://127.0.0.1:<port>/c/<id>` alongside
+    /// built-in browser tabs; only loopback `/c/<id>` URLs identify the open
+    /// conversation.
+    func testOpenConversationIDReadsOnlyLoopbackHubURLs() {
+        let open = AntigravitySidebar.openConversationID
+        XCTAssertEqual(
+            open([
+                "https://chatgpt.com/c/not-antigravity",
+                "about:blank",
+                "data:text/html,<html></html>",
+                "https://127.0.0.1:56157/c/5b43c120-3aff-4cf8-bc16-99006744cfad?project=p-1",
+            ]),
+            "5b43c120-3aff-4cf8-bc16-99006744cfad")
+        XCTAssertEqual(open(["http://localhost:8080/c/c-2"]), "c-2")
+        XCTAssertEqual(open(["https://[::1]:56157/c/c-3"]), "c-3")
+        XCTAssertNil(open(["https://127.0.0.1:56157/"]))
+        XCTAssertNil(open(["https://127.0.0.1:56157/c/"]))
+        XCTAssertNil(open(["https://127.0.0.1:56157/c/a/b"]))
+        XCTAssertNil(open(["ftp://127.0.0.1:56157/c/c-1"]))
+        XCTAssertNil(open(["not a url"]))
+    }
+
+    /// When the Hub URL is available, conversation id wins over the window
+    /// title — surviving renames and distinguishing colliding prefixes; when no
+    /// Hub conversation URL is present, it falls back to window title matching.
+    func testHubURLMatchesByConversationIDAndFallsBackToWindowTitle() {
+        let hubURL = ["https://127.0.0.1:56157/c/c-1?project=p"]
+        // Renamed after island ingested it: title disagrees, id matches.
+        XCTAssertTrue(
+            AntigravityActivitySource.shows(
+                windowTitle: "脆弱正则 -> 智能化 - buddy-q - A...",
+                webURLs: hubURL,
+                sessionID: "c-1",
+                title: "Meta HR Interview Brief"))
+        // Two conversations share a 25-char prefix: title would collide, id rejects.
+        XCTAssertFalse(
+            AntigravityActivitySource.shows(
+                windowTitle: "AGENTS Handof Reading and...",
+                webURLs: hubURL,
+                sessionID: "c-2",
+                title: "AGENTS Handof Reading and Tasks"))
+        // No Hub URL yet: falls back to title matching.
+        XCTAssertTrue(
+            AntigravityActivitySource.shows(
+                windowTitle: "脆弱正则 -> 智能化 - buddy-q - A...",
+                webURLs: [],
+                sessionID: "c-1",
+                title: "脆弱正则 -> 智能化"))
+    }
 }
 
 private struct StubSQLite: SQLiteQuerying {

@@ -35,7 +35,9 @@ final class TaskVisibilityTests: XCTestCase {
         let task = makeTask(host: .desktop(bundleID: "com.deepseek.dsh"))
         let dsh = RunningApp(pid: 11, bundleID: "com.deepseek.dsh")
 
-        XCTAssertEqual(plan(task, frontmost: dsh), .checkWindow(host: dsh, title: task.title))
+        XCTAssertEqual(
+            plan(task, frontmost: dsh),
+            .checkWindow(host: dsh, sessionID: task.sessionID, title: task.title))
         XCTAssertEqual(plan(task, frontmost: finder), .hidden)
     }
 
@@ -43,7 +45,9 @@ final class TaskVisibilityTests: XCTestCase {
         let task = makeTask(host: .desktop(bundleID: "com.google.antigravity"))
         let agy = RunningApp(pid: 12, bundleID: "com.google.antigravity")
 
-        XCTAssertEqual(plan(task, frontmost: agy), .checkWindow(host: agy, title: task.title))
+        XCTAssertEqual(
+            plan(task, frontmost: agy),
+            .checkWindow(host: agy, sessionID: task.sessionID, title: task.title))
         XCTAssertEqual(plan(task, frontmost: finder), .hidden)
     }
 
@@ -57,6 +61,25 @@ final class TaskVisibilityTests: XCTestCase {
             TaskWindow.shows(
                 "审查建议 — DeepSeek Harness", "审查建议", bundleID: "com.deepseek.dsh"))
         XCTAssertFalse(TaskWindow.shows("x", "x", bundleID: "com.openai.codex"))
+    }
+
+    /// Antigravity exposes its open conversation URL on the focused window's
+    /// web area; `TaskWindow` prefers that over the truncated window title.
+    func testAntigravityWindowCheckPrefersHubWebURL() {
+        XCTAssertTrue(TaskWindow.needsWebURLs(bundleID: "com.google.antigravity"))
+        XCTAssertFalse(TaskWindow.needsWebURLs(bundleID: "com.deepseek.dsh"))
+        XCTAssertTrue(
+            TaskWindow.shows(
+                "Different Title - buddy-q...", "Old Title",
+                sessionID: "c-1",
+                webURLs: ["https://127.0.0.1:56157/c/c-1"],
+                bundleID: "com.google.antigravity"))
+        XCTAssertFalse(
+            TaskWindow.shows(
+                "AGENTS Handof Reading and...", "AGENTS Handof Reading and Tasks",
+                sessionID: "c-2",
+                webURLs: ["https://127.0.0.1:56157/c/c-1"],
+                bundleID: "com.google.antigravity"))
     }
 
     func testATaskWithNoKnownHostIsNeverAssumedInView() {

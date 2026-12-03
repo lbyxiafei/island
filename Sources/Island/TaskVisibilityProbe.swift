@@ -38,6 +38,7 @@ extension AgentReopenExecutor {
             .map { RunningApp(pid: $0.processIdentifier, bundleID: $0.bundleIdentifier) }
 
         var seen: Set<String> = []
+        var windowCache: [pid_t: (title: String?, webURLs: [String])] = [:]
         for task in resolved {
             let plan = TaskVisibility.plan(
                 for: task, frontmost: frontmost, apps: apps, processNodes: nodes,
@@ -51,9 +52,19 @@ extension AgentReopenExecutor {
                 if isFocused(leaf, in: host, chain: chain, cwd: cwd) {
                     seen.insert(task.id)
                 }
-            case .checkWindow(let host, let title):
-                if let bundleID = host.bundleID,
-                    TaskWindow.shows(Self.focusedWindowTitle(of: host), title, bundleID: bundleID)
+            case .checkWindow(let host, let sessionID, let title):
+                guard let bundleID = host.bundleID else { continue }
+                let info =
+                    windowCache[host.pid]
+                    ?? {
+                        let probed = Self.focusedWindowInfo(
+                            of: host, includeWebURLs: TaskWindow.needsWebURLs(bundleID: bundleID))
+                        windowCache[host.pid] = probed
+                        return probed
+                    }()
+                if TaskWindow.shows(
+                    info.title, title, sessionID: sessionID, webURLs: info.webURLs,
+                    bundleID: bundleID)
                 {
                     seen.insert(task.id)
                 }
@@ -87,23 +98,58 @@ extension AgentReopenExecutor {
         return FocusedTab.matches(focus, output: Subprocess.appleScript(script).text, cwd: cwd)
     }
 
-    /// The title of `host`'s focused window, read through Accessibility. Nil
-    /// unless island already holds that permission — it never asks — so a
-    /// session that cannot be told apart counts as not in view.
-    private static func focusedWindowTitle(of host: RunningApp) -> String? {
-        guard AXIsProcessTrusted() else { return nil }
+    /// The title and (when asked) `AXWebArea` URLs of `host`'s focused window,
+    /// read through Accessibility. Empty unless island already holds that
+    /// permission — it never asks — so a session that cannot be told apart
+    /// counts as not in view.
+    private static func focusedWindowInfo(of host: RunningApp, includeWebURLs: Bool) -> (
+        title: String?, webURLs: [String]
+    ) {
+        guard AXIsProcessTrusted() else { return (nil, []) }
         let app = AXUIElementCreateApplication(host.pid)
+        if includeWebURLs {
+            // Electron builds web-area accessibility nodes lazily on request.
+            AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        }
         var window: CFTypeRef?
         guard
             AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window)
                 == .success, let window, CFGetTypeID(window) == AXUIElementGetTypeID()
-        else { return nil }
+        else { return (nil, []) }
+        let focusedWindow = window as! AXUIElement
         var title: CFTypeRef?
+        let titleString: String? =
+            AXUIElementCopyAttributeValue(focusedWindow, kAXTitleAttribute as CFString, &title)
+                == .success ? title as? String : nil
+        let urls = includeWebURLs ? webAreaURLs(in: focusedWindow, depth: 0) : []
+        return (titleString, urls)
+    }
+
+    /// Shallow walk of native window containers up to each `AXWebArea`, never
+    /// descending into page DOM children.
+    private static func webAreaURLs(in element: AXUIElement, depth: Int) -> [String] {
+        guard depth < 20 else { return [] }
+        var roleRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleRef)
+            == .success, roleRef as? String == "AXWebArea"
+        {
+            var urlRef: CFTypeRef?
+            guard
+                AXUIElementCopyAttributeValue(element, kAXURLAttribute as CFString, &urlRef)
+                    == .success
+            else { return [] }
+            if let url = (urlRef as? URL)?.absoluteString ?? urlRef as? String {
+                return [url]
+            }
+            return []
+        }
+        var childrenRef: CFTypeRef?
         guard
-            AXUIElementCopyAttributeValue(
-                window as! AXUIElement, kAXTitleAttribute as CFString, &title) == .success
-        else { return nil }
-        return title as? String
+            AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &childrenRef)
+                == .success,
+            let children = childrenRef as? [AXUIElement]
+        else { return [] }
+        return children.flatMap { webAreaURLs(in: $0, depth: depth + 1) }
     }
 
     /// What each open VS Code window last published; files left behind by a

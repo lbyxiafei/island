@@ -10,8 +10,8 @@ public enum TaskViewPlan: Equatable, Sendable {
     /// directory when `leaf` is the agent itself, nil when it is a tmux client.
     case checkTab(host: RunningApp, leaf: TerminalLeaf, chain: [Int32], cwd: String?)
     /// The app is frontmost but holds many sessions; the task is in view only
-    /// when its focused window is titled after it.
-    case checkWindow(host: RunningApp, title: String)
+    /// when its focused window shows it (by open URL or window title).
+    case checkWindow(host: RunningApp, sessionID: String, title: String)
 }
 
 /// Decides whether a finished task needs a notification at all: a run the user
@@ -30,11 +30,12 @@ public enum TaskVisibility {
         switch task.host {
         case .desktop(let bundleID):
             guard frontmost.bundleID == bundleID else { return .hidden }
-            // DeepSeek and Antigravity title their window after the open
-            // session; other desktop apps expose no conversation to compare,
-            // so the app it is.
+            // DeepSeek and Antigravity hold many sessions in one window; other
+            // desktop apps expose no open conversation to compare, so the app
+            // it is.
             return TaskWindow.bundleIDs.contains(bundleID)
-                ? .checkWindow(host: frontmost, title: task.title) : .visible
+                ? .checkWindow(host: frontmost, sessionID: task.sessionID, title: task.title)
+                : .visible
         case .unknown:
             return .hidden
         case .terminal(let pid):
@@ -62,20 +63,33 @@ public enum TaskVisibility {
     }
 }
 
-/// Apps that hold many sessions in one window titled after the open one.
+/// Apps that hold many sessions in one window, identified by web URL or title.
 public enum TaskWindow {
     static let bundleIDs: Set<String> = [
         DeepSeekActivitySource.bundleID, AntigravityActivitySource.bundleID,
     ]
 
-    /// Whether `bundleID`'s focused window, titled `windowTitle`, shows the
-    /// session island lists as `title`.
-    public static func shows(_ windowTitle: String?, _ title: String, bundleID: String) -> Bool {
+    /// Whether inspecting `bundleID`'s focused window should also read its
+    /// `AXWebArea` URLs.
+    public static func needsWebURLs(bundleID: String) -> Bool {
+        bundleID == AntigravityActivitySource.bundleID
+    }
+
+    /// Whether `bundleID`'s focused window shows the session island lists as
+    /// `sessionID` / `title`.
+    public static func shows(
+        _ windowTitle: String?,
+        _ title: String,
+        sessionID: String = "",
+        webURLs: [String] = [],
+        bundleID: String
+    ) -> Bool {
         switch bundleID {
         case DeepSeekActivitySource.bundleID:
             return DeepSeekActivitySource.windowShows(windowTitle, title)
         case AntigravityActivitySource.bundleID:
-            return AntigravityActivitySource.windowShows(windowTitle, title)
+            return AntigravityActivitySource.shows(
+                windowTitle: windowTitle, webURLs: webURLs, sessionID: sessionID, title: title)
         default:
             return false
         }

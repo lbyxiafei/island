@@ -108,18 +108,52 @@ public struct AntigravityActivitySource: AgentActivitySource {
     }
 
     /// Whether the app's window, titled `windowTitle`, shows the conversation
-    /// island lists as `title`. The window cuts long titles to about 25
-    /// characters and appends "..."; island cuts at 72 and appends "…".
+    /// island lists as `title`. Antigravity titles the page
+    /// `<title> - <project> - Antigravity` (or `<title> - Antigravity`), cuts
+    /// it to 25 characters with "...", and may append an SSH/WSL badge; island
+    /// cuts at 72 with "…".
     public static func windowShows(_ windowTitle: String?, _ title: String) -> Bool {
         guard var shown = windowTitle else { return false }
+        shown = stripRemoteBadge(shown)
         let cut = shown.hasSuffix("...")
         if cut { shown.removeLast(3) }
         shown = shown.trimmingCharacters(in: .whitespaces)
         guard !shown.isEmpty else { return false }
-        guard cut else { return shown == title }
         var listed = title
         if listed.hasSuffix("…") { listed.removeLast() }
-        return listed.hasPrefix(shown)
+        if cut {
+            return listed.hasPrefix(shown)
+                || shown == listed + " -"
+                || shown.hasPrefix(listed + " - ")
+        }
+        return shown == title
+            || (shown.hasPrefix(title + " - ") && shown.hasSuffix(" - Antigravity"))
+    }
+
+    /// Whether Antigravity's focused window shows `sessionID` / `title`:
+    /// prefers the Hub web area's `/c/<id>` URL when present (exact, immune to
+    /// title truncation, project suffix and renames), and falls back to the
+    /// window title otherwise.
+    public static func shows(
+        windowTitle: String?,
+        webURLs: [String],
+        sessionID: String,
+        title: String
+    ) -> Bool {
+        if let openID = AntigravitySidebar.openConversationID(in: webURLs) {
+            return openID == sessionID
+        }
+        return windowShows(windowTitle, title)
+    }
+
+    private static func stripRemoteBadge(_ title: String) -> String {
+        guard title.hasSuffix(")") else { return title }
+        for marker in [" (SSH: ", " (WSL: "] {
+            if let range = title.range(of: marker, options: .backwards) {
+                return String(title[..<range.lowerBound])
+            }
+        }
+        return title
     }
 }
 
@@ -127,8 +161,27 @@ public struct AntigravityActivitySource: AgentActivitySource {
 /// through Accessibility: each conversation's row holds a link whose URL is
 /// `https://127.0.0.1:<port>/c/<conversation id>`.
 public enum AntigravitySidebar {
+    private static let loopbackHosts: Set<String> = ["127.0.0.1", "localhost", "::1", "[::1]"]
+
     public static func linkOpens(_ url: String?, _ conversationID: String) -> Bool {
         guard let url, let components = URLComponents(string: url) else { return false }
         return components.path == "/c/\(conversationID)"
+    }
+
+    /// The conversation id open in the Hub `AXWebArea`, ignoring built-in
+    /// browser tabs and non-conversation Hub pages.
+    public static func openConversationID(in urls: [String]) -> String? {
+        for url in urls {
+            guard let components = URLComponents(string: url),
+                let scheme = components.scheme?.lowercased(),
+                scheme == "http" || scheme == "https",
+                let host = components.host?.lowercased(),
+                loopbackHosts.contains(host),
+                components.path.hasPrefix("/c/")
+            else { continue }
+            let id = String(components.path.dropFirst(3))
+            if !id.isEmpty && !id.contains("/") { return id }
+        }
+        return nil
     }
 }
