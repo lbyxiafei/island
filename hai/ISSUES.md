@@ -4,6 +4,7 @@
 
 | type | name | title | status | created_ts | updated_ts |
 |---|---|---|---|---|---|
+| bug | [antigravity-cli-subagent-flood](./issue/2026-12-14-11-16-37-antigravity-cli-subagent-flood.md) | Antigravity: CLI 批量任务与子 agent 刷屏且挤占最近 100 条查询窗口 | solved | 2026-12-14T11:16:37-08:00 | 2026-12-14T11:19:55-08:00 |
 | bug | [antigravity-return-not-clearing](./issue/2026-12-02-19-54-16-antigravity-return-not-clearing.md) | Antigravity: 自己返回对话页面时 pet 气泡不消失 | solved | 2026-12-02T19:54:16-08:00 | 2026-12-02T19:59:50-08:00 |
 | bug | [claude-shared-session-host](./issue/2026-11-30-11-21-07-claude-shared-session-host.md) | 同一 Claude 会话被终端与 remote-control 同时占用时，点击跳到无窗口的进程 | solved | 2026-11-30T11:21:07-08:00 | 2026-11-30T11:23:27-08:00 |
 | feat | [antigravity-agent](./issue/2026-11-29-17-47-50-antigravity-agent.md) | 接入 Antigravity：完成的对话进未读，点击打开该对话 | solved | 2026-11-29T17:47:50-08:00 | 2026-11-29T17:53:08-08:00 |

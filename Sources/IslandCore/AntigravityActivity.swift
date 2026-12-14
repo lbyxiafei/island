@@ -5,7 +5,9 @@ import Foundation
 /// is `CASCADE_RUN_STATUS_RUNNING` while the agent works and
 /// `CASCADE_RUN_STATUS_IDLE` once it stops; `last_modified_time` moves when a
 /// run ends, not when the user merely opens the conversation. Conversations a
-/// conversation spawns carry a parent and are skipped.
+/// conversation spawns (non-empty `parent_conversation_id`, `nesting_depth > 0`,
+/// or non-empty `agent_name`) and `agy` CLI runs (`CORTEX_TRAJECTORY_SOURCE_CLI`
+/// / `antigravity-cli`) share the table and are skipped in SQL before `LIMIT`.
 ///
 /// Its `antigravity://` scheme opens no single conversation, so a click picks
 /// the conversation in the sidebar (`AntigravitySidebar`). The window is
@@ -17,6 +19,8 @@ public struct AntigravityActivitySource: AgentActivitySource {
     public static let bundleID = "com.google.antigravity"
 
     static let idle = "CASCADE_RUN_STATUS_IDLE"
+    static let cliSource = "CORTEX_TRAJECTORY_SOURCE_CLI"
+    static let desktopAppDataDir = "antigravity"
 
     private let database: URL
     private let runner: any SQLiteQuerying
@@ -43,16 +47,24 @@ public struct AntigravityActivitySource: AgentActivitySource {
     /// Deleting a conversation removes its row.
     public func liveSessionIDs(processes: any ProcessInspecting) -> Set<String>? {
         guard
-            let output = runner.query(
-                database: database, sql: "select conversation_id as id from conversation_summaries;"
-            ),
+            let output = runner.query(database: database, sql: Self.liveSQL),
             let rows = (try? JSONSerialization.jsonObject(with: Data(output.utf8))) as? [Any]
         else { return nil }
         return Set(rows.compactMap { ($0 as? [String: Any])?["id"] as? String })
     }
 
+    private static let desktopTopLevelWhere = """
+        parent_conversation_id = ''
+          and nesting_depth = 0
+          and agent_name = ''
+          and source != '\(cliSource)'
+          and app_data_dir in ('', '\(desktopAppDataDir)')
+        """
+
     /// `last_modified_time` is text such as `2026-11-30 01:21:14.416645+00:00`,
-    /// which `julianday` reads, offset included.
+    /// which `julianday` reads, offset included. Filtering happens in SQL so a
+    /// burst of CLI runs or subagents cannot push desktop conversations past
+    /// `limit 100`.
     static let sql = """
         select conversation_id as id,
                title,
@@ -62,11 +74,25 @@ public struct AntigravityActivitySource: AgentActivitySource {
                killed,
                parent_conversation_id as parent,
                nesting_depth as depth,
+               source,
+               app_data_dir,
+               agent_name,
                workspace_uris as workspaces,
                (julianday(last_modified_time) - 2440587.5) * 86400.0 as modified
         from conversation_summaries
+        where status = '\(idle)'
+          and step_count > 0
+          and not_fully_idle = 0
+          and killed = 0
+          and \(desktopTopLevelWhere)
         order by last_modified_time desc
         limit 100;
+        """
+
+    static let liveSQL = """
+        select conversation_id as id
+        from conversation_summaries
+        where \(desktopTopLevelWhere);
         """
 
     static func parse(_ output: String) -> [AgentTask] {
@@ -77,6 +103,7 @@ public struct AntigravityActivitySource: AgentActivitySource {
 
     private static func task(_ row: [String: Any]) -> AgentTask? {
         func number(_ key: String) -> Double { (row[key] as? NSNumber)?.doubleValue ?? 0 }
+        let appDataDir = row["app_data_dir"] as? String ?? ""
         guard let id = row["id"] as? String,
             row["status"] as? String == idle,
             number("step_count") > 0,
@@ -84,6 +111,9 @@ public struct AntigravityActivitySource: AgentActivitySource {
             number("killed") == 0,
             (row["parent"] as? String ?? "").isEmpty,
             number("depth") == 0,
+            (row["agent_name"] as? String ?? "").isEmpty,
+            (row["source"] as? String ?? "") != cliSource,
+            appDataDir.isEmpty || appDataDir == desktopAppDataDir,
             let modified = (row["modified"] as? NSNumber)?.doubleValue
         else { return nil }
         let cwd = directory(workspaces: row["workspaces"] as? String)

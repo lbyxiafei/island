@@ -14,13 +14,17 @@ final class AntigravityActivityTests: XCTestCase {
         killed: Int = 0,
         parent: String = "",
         depth: Int = 0,
+        source: String = "",
+        appDataDir: String = "antigravity",
+        agentName: String = "",
         workspaces: String = #"[\"file:///Users/me/Repos/buddy%20q\"]"#,
         modified: Double = 1_796_001_674.417
     ) -> String {
         """
         {"id":"\(id)","title":"\(title)","status":"\(status)","step_count":\(steps),\
         "not_fully_idle":\(notFullyIdle),"killed":\(killed),"parent":"\(parent)",\
-        "depth":\(depth),"workspaces":"\(workspaces)","modified":\(modified)}
+        "depth":\(depth),"source":"\(source)","app_data_dir":"\(appDataDir)",\
+        "agent_name":"\(agentName)","workspaces":"\(workspaces)","modified":\(modified)}
         """
     }
 
@@ -55,6 +59,18 @@ final class AntigravityActivityTests: XCTestCase {
     func testChildConversationsAreSkipped() {
         XCTAssertEqual(parse(row(parent: "c-0")), [])
         XCTAssertEqual(parse(row(depth: 1)), [])
+    }
+
+    /// Headless `agy` CLI runs (`CORTEX_TRAJECTORY_SOURCE_CLI` / `antigravity-cli`)
+    /// and named agents / subagents share `conversation_summaries.db` with the
+    /// desktop app, but are not desktop conversations the user opens in the sidebar.
+    func testCLIRunsAndNamedAgentsAreSkipped() {
+        XCTAssertEqual(parse(row(source: "CORTEX_TRAJECTORY_SOURCE_CLI")), [])
+        XCTAssertEqual(parse(row(appDataDir: "antigravity-cli")), [])
+        XCTAssertEqual(parse(row(appDataDir: "antigravity-sdk")), [])
+        XCTAssertEqual(parse(row(agentName: "buddyq-bare")), [])
+        XCTAssertEqual(parse(row(agentName: "research")), [])
+        XCTAssertEqual(parse(row(appDataDir: "")).map(\.sessionID), ["c-1"])
     }
 
     func testAnUntitledConversationFallsBackToItsFolder() {
@@ -99,6 +115,71 @@ final class AntigravityActivityTests: XCTestCase {
     func testTheQueryConvertsTheModifiedTimeToEpochSeconds() throws {
         let sql = AntigravityActivitySource.sql
         XCTAssertTrue(sql.contains("julianday(last_modified_time)"))
+    }
+
+    /// A burst of more than 100 CLI runs or subagents must not push real
+    /// desktop conversations past SQL's `LIMIT 100`, and `liveSessionIDs`
+    /// excludes them as well.
+    func testOverAHundredCLIAndSubagentRowsDoNotCrowdOutDesktopConversations() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("island-agy-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let db = dir.appendingPathComponent("conversation_summaries.db")
+        let runner = RealSQLite()
+        var statements = [
+            """
+            create table conversation_summaries (
+                conversation_id text primary key,
+                title text not null default '',
+                step_count integer not null default 0,
+                last_modified_time datetime not null,
+                workspace_uris text not null default '[]',
+                status text not null default '',
+                source text not null default '',
+                agent_name text not null default '',
+                parent_conversation_id text not null default '',
+                nesting_depth integer not null default 0,
+                not_fully_idle numeric not null default 0,
+                killed numeric not null default 0,
+                app_data_dir text not null default ''
+            );
+            """,
+            """
+            insert into conversation_summaries values (
+                'desktop-1', 'Real Desktop Chat', 12, '2026-12-14 10:00:00+00:00',
+                '["file:///Users/me/Repos/island"]', 'CASCADE_RUN_STATUS_IDLE',
+                '', '', '', 0, 0, 0, 'antigravity'
+            );
+            """,
+            """
+            insert into conversation_summaries values (
+                'subagent-1', '', 4, '2026-12-14 12:00:00+00:00',
+                '["file:///Users/me/Repos/island"]', 'CASCADE_RUN_STATUS_IDLE',
+                '', 'research', 'desktop-1', 1, 0, 0, 'antigravity'
+            );
+            """,
+        ]
+        for i in 0..<105 {
+            let second = String(format: "%02d", i % 60)
+            let minute = String(format: "%02d", i / 60)
+            statements.append(
+                """
+                insert into conversation_summaries values (
+                    'cli-\(i)', '', 2, '2026-12-14 13:\(minute):\(second)+00:00',
+                    '["file:///private/tmp/buddyq-agy-bare-workspace"]', 'CASCADE_RUN_STATUS_IDLE',
+                    'CORTEX_TRAJECTORY_SOURCE_CLI', 'buddyq-bare', '', 0, 0, 0, 'antigravity-cli'
+                );
+                """
+            )
+        }
+        try runner.execute(database: db, sql: statements.joined(separator: "\n"))
+
+        let source = AntigravityActivitySource(database: db, runner: runner)
+        XCTAssertEqual(source.completedTasks().map(\.sessionID), ["desktop-1"])
+        XCTAssertEqual(
+            source.liveSessionIDs(processes: NoProcessInspecting()), ["desktop-1"])
     }
 
     func testNoDatabaseMeansNoRuns() {
@@ -254,5 +335,30 @@ private struct StubSQLite: SQLiteQuerying {
         box.sql = sql
         box.database = database
         return rows
+    }
+}
+
+private struct RealSQLite: SQLiteQuerying {
+    func execute(database: URL, sql: String) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        process.arguments = [database.path, sql]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+    }
+
+    func query(database: URL, sql: String) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        process.arguments = ["-json", database.path, sql]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 }

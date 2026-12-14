@@ -141,8 +141,8 @@ order by completed_at desc limit 100;
 | 标题 | `title`（缺省时退到工作区目录名） |
 | 目录 | `workspace_uris`：JSON 数组，取第一个 `file://` |
 | 完成时间 | `last_modified_time`，文本 `2026-11-30 01:21:14.416645+00:00`（UTC），SQL 里用 `julianday` 转秒。实测在 app 里切换/查看对话**不改**它，只有 run 结束才改 |
-| 子对话 | `parent_conversation_id` 非空或 `nesting_depth > 0`，跳过 |
-| 关闭 | 删除对话即删行，`liveSessionIDs` = 表里所有 id |
+| 子对话 / CLI | `parent_conversation_id` 非空、`nesting_depth > 0`、`agent_name` 非空、`source == 'CORTEX_TRAJECTORY_SOURCE_CLI'`、或 `app_data_dir` 非空且不等于 `'antigravity'`（`agy` CLI / 具名 agent 与桌面版共用此表），全部在 SQL `WHERE` 阶段前置过滤（避免占满 `LIMIT 100` 挤掉桌面对话） |
+| 关闭 | 删除对话即删行，`liveSessionIDs` = 表里满足上述桌面顶层条件的所有 id |
 | 宿主 | 桌面 app；`daemon/hub_<port>.json` 记录 language server 的 pid / 端口 |
 
 - **深链**：`antigravity://` 只认 `open`（可带 `prompt` / `project`，回首页或新建草稿）、`teleport/ai_studio`、插件市场（前端 `main.js` 的 deep-link handler）。**没有打开单个对话的链接**；`open?conversationId=` 会把窗口带回首页
